@@ -1,0 +1,31 @@
+services:
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_PATH: ${DATABASE_PATH:-/data/paanibaari.db}
+      ESCALATION_AFTER_SECONDS: ${ESCALATION_AFTER_SECONDS:-120}
+      CONFIRMATION_TIMEOUT_SECONDS: ${CONFIRMATION_TIMEOUT_SECONDS:-90}
+    volumes:
+      - paanibaari-data:/data
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+volumes:
+  paanibaari-data:
