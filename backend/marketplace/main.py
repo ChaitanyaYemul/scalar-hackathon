@@ -78,7 +78,9 @@ class PostgresDatabase:
 
     def executescript(self, schema):
         self.connection.execute("select pg_advisory_xact_lock(74302014)")
-        if self.private_schema:
+        if self.private_schema and self.connection.execute(
+            "select current_schema() as name"
+        ).fetchone()["name"] is None:
             self.connection.execute("create schema if not exists nearby_help")
         for statement in schema.split(";"):
             if statement.strip():
