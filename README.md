@@ -31,7 +31,7 @@ Set `MARKETPLACE_MODEL_URL=http://model:11434/v1/chat/completions` and `MARKETPL
 
 ## Deploy on Vercel
 
-Import this repository with the project root set to the repository root. The root `vercel.json` builds the marketplace UI, and `app.py` serves it alongside the FastAPI routes. Set `MARKETPLACE_POSTGRES_URL` to a hosted PostgreSQL connection string in the Vercel project’s environment. The app creates its tables when it starts. Vercel requires a durable database, so the application stops at startup if the hosted connection string is missing.
+Import this repository with the project root set to the repository root. The root `vercel.json` builds the marketplace UI, and `app.py` serves it alongside the FastAPI routes. Connect a Supabase database through the [Vercel Marketplace integration](https://supabase.com/docs/guides/integrations/vercel-marketplace) and deploy after it adds `POSTGRES_URL` to the project. The app keeps marketplace tables in the `nearby_help` schema. For a different hosted Postgres setup, set `MARKETPLACE_POSTGRES_URL` in the Vercel project’s environment. The app creates its tables on startup and requires a durable database on Vercel.
 
 For hosted general answers and cloud transcription, set `OPENAI_API_KEY` in Vercel. An alternative for general answers is to set `MARKETPLACE_MODEL_URL` to a reachable OpenAI-compatible model endpoint and `MARKETPLACE_LOCAL_MODEL` to its model name. A model running only in local Docker is unavailable to Vercel. These values belong in the project environment.
 

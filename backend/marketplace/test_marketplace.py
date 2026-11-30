@@ -10,6 +10,9 @@ from marketplace.main import app
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("MARKETPLACE_DATABASE", str(tmp_path / "marketplace.db"))
     monkeypatch.setenv("MARKETPLACE_DEMO", "1")
+    monkeypatch.delenv("MARKETPLACE_POSTGRES_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("MARKETPLACE_MODEL_URL", raising=False)
     with TestClient(app) as local:

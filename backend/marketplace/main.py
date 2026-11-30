@@ -48,11 +48,12 @@ DEMO.extend((name, category, area, AREAS[area][0], AREAS[area][1], price, desc, 
 
 
 def database():
-    url = os.getenv("MARKETPLACE_POSTGRES_URL") or os.getenv("DATABASE_URL")
+    supabase_url = os.getenv("POSTGRES_URL")
+    url = os.getenv("MARKETPLACE_POSTGRES_URL") or supabase_url or os.getenv("DATABASE_URL")
     if url:
-        return PostgresDatabase(url)
+        return PostgresDatabase(url, private_schema=(url == supabase_url))
     if os.getenv("VERCEL") == "1":
-        raise RuntimeError("Set MARKETPLACE_POSTGRES_URL for durable marketplace storage on Vercel.")
+        raise RuntimeError("Connect Supabase or set MARKETPLACE_POSTGRES_URL on Vercel.")
     connection = sqlite3.connect(os.getenv("MARKETPLACE_DATABASE", "nearby.db"), timeout=10)
     connection.row_factory = sqlite3.Row
     connection.execute("pragma foreign_keys = on")
@@ -60,11 +61,14 @@ def database():
 
 
 class PostgresDatabase:
-    def __init__(self, url):
+    def __init__(self, url, private_schema):
         from psycopg import connect
         from psycopg.rows import dict_row
 
-        self.connection = connect(url, row_factory=dict_row, connect_timeout=8)
+        self.connection = connect(url, row_factory=dict_row, connect_timeout=8, prepare_threshold=None)
+        self.private_schema = private_schema
+        if private_schema:
+            self.connection.execute("set local search_path to nearby_help")
 
     def execute(self, sql, args=()):
         # The marketplace has two multi-step writes that serialize state checks and updates.
@@ -74,13 +78,11 @@ class PostgresDatabase:
 
     def executescript(self, schema):
         self.connection.execute("select pg_advisory_xact_lock(74302014)")
+        if self.private_schema:
+            self.connection.execute("create schema if not exists nearby_help")
         for statement in schema.split(";"):
             if statement.strip():
                 self.connection.execute(statement)
-
-    def executemany(self, sql, args):
-        with self.connection.cursor() as cursor:
-            cursor.executemany(sql.replace("?", "%s"), args)
 
     def close(self):
         self.connection.close()
@@ -118,15 +120,20 @@ async def startup(_app):
         );
         """)
         if demo_enabled():
-            db.executemany(
-                "insert into providers values (?, null, ?, ?, ?, ?, ?, ?, ?, ?, 1) on conflict (id) do nothing",
-                [(f"example-{i}", name, category, area, lat, lng, price, description, int(available))
-                 for i, (name, category, area, lat, lng, price, description, available) in enumerate(DEMO)],
+            provider_values = ", ".join("(?, null, ?, ?, ?, ?, ?, ?, ?, ?, 1)" for _ in DEMO)
+            provider_args = tuple(
+                value
+                for i, row in enumerate(DEMO)
+                for value in (f"example-{i}", *row[:-1], int(row[-1]))
             )
-            db.executemany(
-                "insert into demo_accounts values (?, ?, ?, 'provider') on conflict (id) do nothing",
-                [(f"sample-provider-{i + 1:02d}", f"example-{i}", row[0]) for i, row in enumerate(DEMO)],
+            db.execute(f"insert into providers values {provider_values} on conflict (id) do nothing", provider_args)
+            account_values = ", ".join("(?, ?, ?, 'provider')" for _ in DEMO)
+            account_args = tuple(
+                value
+                for i, row in enumerate(DEMO)
+                for value in (f"sample-provider-{i + 1:02d}", f"example-{i}", row[0])
             )
+            db.execute(f"insert into demo_accounts values {account_values} on conflict (id) do nothing", account_args)
     yield
 
 
