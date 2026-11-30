@@ -1,5 +1,25 @@
 # Test report
 
+## Nearby Help
+
+- The TypeScript check and Docker build passed. The running API returned 50 fictional provider profiles.
+- Nine backend tests passed, covering search context, regional phrases, pricing, request permissions and retries, demo visibility, and the general conversation branch with a simulated model response.
+- Chrome checks at 360px and 1440px verified the redesign, location mark, all 50 sample profiles and category search. The microphone and spoken playback still require a device check.
+
+## Expo and Supabase production code
+
+| Check | Result |
+|---|---|
+| Expo web export and PWA patch | Passed. The manifest, service worker and both icon dimensions were checked. |
+| Expo Android and iOS bundle export | Passed for both platforms. Native installation and device permissions still require device checks. |
+| Browser smoke test | Sign-in, signup, no horizontal overflow and offline app shell passed at 360×740, 390×844, 768×1024 and 1440×900 in headless Chrome. The smoke test uses the unsigned-in screens. |
+| Deno type checking and tests | Passed. 23 tests covered multilingual intent recognition, role checks and JWT rejection. |
+| PostgreSQL migration and workflow | Passed in a clean PGlite database with Supabase-style roles and the `btree_gist` extension. Checks covered empty initial accounts, overlap protection, release, duplicate confirmation, stale and unauthorized confirmation, negative receipt, classification, escalation, resolution, positive receipt, OTP cooldown and reset, and public access restrictions. |
+| Local Expo and Supabase | Passed. Supabase applied the migration, Chrome rendered the Expo app and reached the local API, and a disposable account completed signup, email verification through the local Mailpit inbox, login and the farmer dashboard. |
+| Hosted app, live email OTP, phone calls and physical microphone | Pending. These checks need a Supabase project, a Vercel deployment, configured providers and real devices. |
+
+## Docker hackathon demo
+
 ## Automated checks
 
 This report records checks run in the development environment and distinguishes completed checks from blocked runtime verification.

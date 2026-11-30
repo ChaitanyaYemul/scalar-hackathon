@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "PaaniBaari",
+  "short_name": "PaaniBaari",
+  "description": "Hear your irrigation turn and confirm water handovers.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#060914",
+  "theme_color": "#060914",
+  "icons": [
+    {"src": "/pwa-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/pwa-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ]
+}

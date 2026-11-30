@@ -1,31 +1,40 @@
 services:
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.marketplace
     environment:
-      DATABASE_PATH: ${DATABASE_PATH:-/data/paanibaari.db}
-      ESCALATION_AFTER_SECONDS: ${ESCALATION_AFTER_SECONDS:-120}
-      CONFIRMATION_TIMEOUT_SECONDS: ${CONFIRMATION_TIMEOUT_SECONDS:-90}
+      MARKETPLACE_DATABASE: /data/nearby.db
+      MARKETPLACE_DEMO: ${MARKETPLACE_DEMO:-1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      MARKETPLACE_CHAT_MODEL: ${MARKETPLACE_CHAT_MODEL:-gpt-4.1-mini}
+      MARKETPLACE_MODEL_URL: ${MARKETPLACE_MODEL_URL:-}
+      MARKETPLACE_LOCAL_MODEL: ${MARKETPLACE_LOCAL_MODEL:-qwen2.5:1.5b}
     volumes:
-      - paanibaari-data:/data
-    expose:
-      - "8000"
+      - marketplace-data:/data
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
-      interval: 10s
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 4s
       timeout: 3s
-      retries: 6
-      start_period: 5s
+      retries: 12
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.marketplace
     ports:
       - "3000:80"
     depends_on:
       backend:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
-      interval: 10s
-      timeout: 3s
-      retries: 6
+  model:
+    image: ollama/ollama:0.13.0
+    profiles: [local-ai]
+    environment:
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: "15m"
+    volumes:
+      - marketplace-models:/root/.ollama
 volumes:
-  paanibaari-data:
+  marketplace-data:
+  marketplace-models:

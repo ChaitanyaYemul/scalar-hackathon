@@ -1,60 +1,40 @@
-# PaaniBaari
+# Nearby Help
 
-PaaniBaari is a voice-first irrigation handover and reconciliation prototype for farmers sharing a channel. It records three distinct events: **scheduled turn**, **reported water release**, and **recipient-confirmed receipt**. A release never implies that water reached the next field.
+Nearby Help is a mobile-first marketplace for local services. Customers can ask for a tailor, cook, plumber, electrician or another service. Providers can list their work and respond to requests.
 
-All people, schedules, messages, and activity seeded by the application are fictional demonstration data. Profile switching is provided for judges and is not authentication or production identity verification.
-
-## Start the demo
-
-Requirements: Docker Desktop with Docker Compose, a modern browser, and a microphone. No `.env` file, API key, external database, or account is required.
+## Run locally
 
 ```sh
 docker compose up --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The UI is served by the frontend container and forwards `/api` requests to FastAPI on the same origin. SQLite is stored in the named `paanibaari-data` volume. Stop with `Ctrl+C`; use `docker compose down` to remove containers while preserving saved records. `docker compose down -v` removes the demo database.
+Open [http://localhost:3000](http://localhost:3000). The directory includes 50 clearly marked fictional provider profiles in Pune. Explore them with **Browse 50 sample profiles**, or use **All services** to find shops and services such as bakeries, groceries, laundry, repair and tutoring. Use `MARKETPLACE_DEMO=0` to hide the sample profiles. Provider listings and service requests persist in SQLite.
 
-Optional: copy `.env.example` to `.env` to tune the accelerated escalation window (`ESCALATION_AFTER_SECONDS`, default 120 seconds). The coordinator dashboard checks overdue unresolved reports and records an escalation. This short window is for a live demonstration and is not an operational irrigation policy.
+Try “Find a tailor in Kothrud”, then “Which is cheaper?” or “Only show options under 200 rupees.” Choose a speaking language on the microphone panel. Use **Choose area** to enter a neighborhood or grant location access to rank listings by distance. Select a listing and confirm before sending a request. Demo requests stay in the demo.
 
-## Three-minute demonstration
+Use **Offer a service** to publish or edit a listing and accept or decline incoming requests. Separate browser profiles can act as customer and provider during a local demo. Each browser keeps a randomly generated profile key. This local access model does not offer sign-in, account recovery or provider verification.
 
-See [docs/DEMO.md](docs/DEMO.md) for the timed run. In brief: use Suresh’s microphone to report releasing water for Ramesh, approve the spoken read-back, switch to Ramesh and answer the clearly marked simulated incoming call, first report that water has **not** arrived, then confirm that negative report. Observe the unresolved report in the coordinator view, record Suresh’s separate flow report, and have Ramesh confirm receipt only when ready. Reset the fictional scenario with **Reset demo** after browser confirmation.
+## Voice and optional cloud configuration
 
-## Features
+The app uses browser speech recognition and spoken playback. It remembers the service, area, budget and recent conversation. If you leave out an area, it can show listings across the directory and refine them when you provide a location. Hindi and Marathi voice support depends on the browser and installed voices. If a transcript stops partway through, you can edit the words in the text box. The headphone button can listen again after a spoken reply in browsers that allow it.
 
-- Real browser microphone recognition through SpeechRecognition / webkitSpeechRecognition, with a separately labelled transcript tester for debugging.
-- Spoken read-backs through browser speech synthesis; language selection follows the current demo profile.
-- Marathi, Hindi, English, and common mixed-language phrase matching for status, release, positive receipt, negative receipt, and contextual yes/no.
-- Backend confirmation contexts; no record mutation from silence, unclear input, or an unconfirmed release/receipt.
-- Server-side sequence and actor checks, SQLite persistence, idempotent pending handover prevention, audit events, notifications, unresolved reports, and coordinator escalation.
-- Separate farmer and coordinator views. The incoming “call” is a simulated in-app notification, while speech input and spoken output use browser capabilities.
-- No LLM, paid API, or external service is required by the application backend.
+Set `OPENAI_API_KEY` in the root `.env` to enable cloud transcription and a general conversation model. Cloud recordings are sent for transcription when the user selects the cloud recording button. Model requests can include the current message and recent turns so the assistant can answer follow-up questions. Marketplace listings, availability, prices and request confirmations use the directory under either model setting.
 
-## Architecture
-
-- `frontend/`: React, TypeScript, Tailwind CSS, responsive farmer and coordinator interface, Vite build, and Nginx same-origin reverse proxy.
-- `backend/`: FastAPI, custom deterministic intent matching, transactional SQLite operations, and demo API.
-- `docker-compose.yml`: health-checked services and named persistent SQLite volume.
-
-Primary API endpoints: `/api/health`, `/api/farmers`, `/api/schedules`, `/api/overview`, `/api/notifications`, `/api/history`, `/api/escalations`, `/api/voice` (including contextual spoken confirmations), `/api/handover/flow`, `/api/escalate`, and `/api/reset`.
-
-## Run backend tests locally
+For general answers without a cloud key, start the optional local model and point the backend to it.
 
 ```sh
-cd backend
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-pytest -q
+docker compose --profile local-ai up -d model
+docker compose exec model ollama pull qwen2.5:1.5b
 ```
 
-The tests use a temporary SQLite file. They cover seeded initialization, release and receipt distinction, negative receipt, out-of-order recipient rejection, unauthorized receipt, duplicate prevention, multilingual and negated phrases, ambiguity, escalation, and resolution.
+Set `MARKETPLACE_MODEL_URL=http://model:11434/v1/chat/completions` and `MARKETPLACE_LOCAL_MODEL=qwen2.5:1.5b` in the root `.env`, then restart the backend with `docker compose up -d --build backend`. A locally hosted larger model can be selected with the same settings. The small model is designed for low-memory computers and has limited knowledge. The browser still handles speech locally or through its speech service. Without a model connection, directory search and request management work, while general answers are limited.
 
-## Speech, browser, and privacy limitations
+## Deploy on Vercel
 
-Speech recognition availability and language quality depend on the browser, operating system, connection, microphone permission, and installed speech service. Chromium-based browsers such as recent Chrome and Edge are the intended demo environment; Safari and Firefox may not expose the same recognition API. Recognition commonly needs an internet connection and may send audio to the browser vendor’s speech service. This prototype sends the resulting text to its own API and does not save raw audio. Browser speech synthesis uses available local/browser voices; a Marathi or Hindi voice might not be installed. The UI reports unsupported recognition, denied microphone access, missing voice support, and API errors instead of claiming a successful save. Accent coverage, noise cancellation, offline recognition, and regional-language accuracy are not guaranteed.
+Import this repository with the project root set to the repository root. The root `vercel.json` builds the marketplace UI, and `app.py` serves it alongside the FastAPI routes. Set `MARKETPLACE_POSTGRES_URL` to a hosted PostgreSQL connection string in the Vercel project’s environment. The app creates its tables when it starts. Vercel requires a durable database, so the application stops at startup if the hosted connection string is missing.
 
-## Public submission hygiene
+For hosted general answers and cloud transcription, set `OPENAI_API_KEY` in Vercel. An alternative for general answers is to set `MARKETPLACE_MODEL_URL` to a reachable OpenAI-compatible model endpoint and `MARKETPLACE_LOCAL_MODEL` to its model name. A model running only in local Docker is unavailable to Vercel. These values belong in the project environment.
 
-The repository contains no credential requirement. `.env` and local database files are ignored; `.env.example` contains only a non-secret demo setting. Demo data is fictional. See [AGENTS.md](AGENTS.md), [docs/IDEATION.md](docs/IDEATION.md), [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md), [docs/PITCH.md](docs/PITCH.md), and [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
+## Earlier irrigation project
+
+Run `docker compose -p paanibaari-irrigation -f compose.irrigation.yml up --build` to open the irrigation prototype on port 3001. It uses the existing irrigation database volume. The original documentation is in [docs/IRRIGATION_README.md](docs/IRRIGATION_README.md).

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc -b && vite build",
+    "build:marketplace": "tsc -p marketplace/tsconfig.json && vite build marketplace",
     "dev": "vite --host 0.0.0.0"
   },
   "dependencies": {

@@ -1,0 +1,4 @@
+project_id = "paanibaari"
+
+[functions.paanibaari-api]
+verify_jwt = false

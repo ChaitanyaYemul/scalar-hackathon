@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "PaaniBaari",
+    "slug": "paanibaari",
+    "version": "1.0.0",
+    "scheme": "paanibaari",
+    "userInterfaceStyle": "dark",
+    "icon": "./assets/icon.png",
+    "splash": {"image": "./assets/icon.png", "backgroundColor": "#060914", "resizeMode": "contain"},
+    "ios": {"bundleIdentifier": "in.paanibaari.app"},
+    "android": {"package": "in.paanibaari.app"},
+    "web": {"bundler": "metro", "output": "single", "favicon": "./assets/icon.png"},
+    "plugins": [
+      "expo-secure-store",
+      ["expo-image-picker", {"photosPermission": "Choose your PaaniBaari profile photo.", "cameraPermission": "Take your PaaniBaari profile photo.", "microphonePermission": false}],
+      ["expo-speech-recognition", {"microphonePermission": "Use the microphone to report and confirm water handovers.", "speechRecognitionPermission": "Convert irrigation voice commands to text."}]
+    ]
+  }
+}

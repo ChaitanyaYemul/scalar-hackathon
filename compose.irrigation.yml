@@ -1,0 +1,18 @@
+services:
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_PATH: ${DATABASE_PATH:-/data/paanibaari.db}
+      ESCALATION_AFTER_SECONDS: ${ESCALATION_AFTER_SECONDS:-120}
+      CONFIRMATION_TIMEOUT_SECONDS: ${CONFIRMATION_TIMEOUT_SECONDS:-90}
+    volumes:
+      - paanibaari-data:/data
+  frontend:
+    build: ./frontend
+    ports:
+      - "3001:80"
+    depends_on:
+      - backend
+volumes:
+  paanibaari-data:
+    name: paanibaari_paanibaari-data

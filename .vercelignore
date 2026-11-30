@@ -1,0 +1,11 @@
+mobile
+supabase
+docs
+**/.env
+**/.env.*
+**/node_modules
+**/.expo
+**/__pycache__
+**/*.db
+**/*.sqlite3
+frontend/marketplace/dist

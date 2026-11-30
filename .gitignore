@@ -8,6 +8,11 @@ __pycache__/
 venv/
 node_modules/
 dist/
+dist-web/
+.expo/
+.vercel/
+supabase/.temp/
+supabase/.branches/
 *.tsbuildinfo
 .idea/
 .vscode/
