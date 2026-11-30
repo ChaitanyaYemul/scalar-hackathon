@@ -1,5 +1,7 @@
 from uuid import uuid4
+import json
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -13,6 +15,8 @@ def client(tmp_path, monkeypatch):
     monkeypatch.delenv("MARKETPLACE_POSTGRES_URL", raising=False)
     monkeypatch.delenv("POSTGRES_URL", raising=False)
     monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("MARKETPLACE_GROQ_CHAT_MODEL", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("MARKETPLACE_MODEL_URL", raising=False)
     with TestClient(app) as local:
@@ -120,3 +124,36 @@ def test_question_about_price_budget_stays_in_search(client):
     assert cheaper["searched"] and cheaper["rows"][0]["price"] == 120
     empty = ask(client, "under 50", cheaper["filters"])
     assert not empty["rows"] and "120 rupees" in empty["message"]
+
+
+def test_groq_handles_chat_and_audio_when_both_cloud_keys_are_configured(client, monkeypatch):
+    from marketplace import main
+
+    monkeypatch.setenv("GROQ_API_KEY", "groq-test")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test")
+    requests = []
+
+    def respond(request):
+        requests.append(request.url.path)
+        assert request.url.host == "api.groq.com"
+        assert request.headers["Authorization"] == "Bearer groq-test"
+        if request.url.path.endswith("/chat/completions"):
+            body = json.loads(request.content)
+            assert body["model"] == "openai/gpt-oss-120b"
+            assert body["messages"][-1]["content"] == "What is the capital of Japan?"
+            return httpx.Response(200, json={"choices": [{"message": {"content": "Tokyo."}}]})
+        assert request.url.path.endswith("/audio/transcriptions")
+        assert b"whisper-large-v3-turbo" in request.content
+        assert b"voice.wav" in request.content
+        return httpx.Response(200, json={"text": "Find a tailor."})
+
+    async_client = httpx.AsyncClient
+    monkeypatch.setattr(main.httpx, "AsyncClient", lambda **kwargs: async_client(
+        transport=httpx.MockTransport(respond), **kwargs
+    ))
+    health = client.get("/api/health").json()
+    assert health["cloudVoice"] and health["generalAI"]
+    assert ask(client, "What is the capital of Japan?")["message"] == "Tokyo."
+    result = client.post("/api/transcribe", content=b"test" * 100, headers={"Content-Type": "audio/wav"})
+    assert result.status_code == 200 and result.json() == {"text": "Find a tailor."}
+    assert requests == ["/openai/v1/chat/completions", "/openai/v1/audio/transcriptions"]

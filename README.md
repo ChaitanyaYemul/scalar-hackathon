@@ -18,7 +18,7 @@ Use **Offer a service** to publish or edit a listing and accept or decline incom
 
 The app uses browser speech recognition and spoken playback. It remembers the service, area, budget and recent conversation. If you leave out an area, it can show listings across the directory and refine them when you provide a location. Hindi and Marathi voice support depends on the browser and installed voices. If a transcript stops partway through, you can edit the words in the text box. The headphone button can listen again after a spoken reply in browsers that allow it.
 
-Set `OPENAI_API_KEY` in the root `.env` to enable cloud transcription and a general conversation model. Cloud recordings are sent for transcription when the user selects the cloud recording button. Model requests can include the current message and recent turns so the assistant can answer follow-up questions. Marketplace listings, availability, prices and request confirmations use the directory under either model setting.
+Set `GROQ_API_KEY` or `OPENAI_API_KEY` in the root `.env` to enable cloud transcription and general conversation. If both keys are configured, the app uses Groq. Cloud recordings are sent for transcription when the user selects the cloud recording button. Model requests can include the current message and recent turns so the assistant can answer follow-up questions. Marketplace listings, availability, prices and request confirmations use the directory under either model setting.
 
 For general answers without a cloud key, start the optional local model and point the backend to it.
 
@@ -33,7 +33,7 @@ Set `MARKETPLACE_MODEL_URL=http://model:11434/v1/chat/completions` and `MARKETPL
 
 Import this repository with the project root set to the repository root. The root `vercel.json` builds the marketplace UI, and `app.py` serves it alongside the FastAPI routes. Connect a Supabase database through the [Vercel Marketplace integration](https://supabase.com/docs/guides/integrations/vercel-marketplace) and deploy after it adds `POSTGRES_URL` to the project. The app keeps marketplace tables in the `nearby_help` schema. For a different hosted Postgres setup, set `MARKETPLACE_POSTGRES_URL` in the Vercel project’s environment. The app creates its tables on startup and requires a durable database on Vercel.
 
-For hosted general answers and cloud transcription, set `OPENAI_API_KEY` in Vercel. An alternative for general answers is to set `MARKETPLACE_MODEL_URL` to a reachable OpenAI-compatible model endpoint and `MARKETPLACE_LOCAL_MODEL` to its model name. A model running only in local Docker is unavailable to Vercel. These values belong in the project environment.
+For hosted general answers and cloud transcription, set `GROQ_API_KEY` as a sensitive Production variable in Vercel, then redeploy. Groq uses GPT-OSS 120B for replies and Whisper Large V3 Turbo for transcription. To change the Groq reply model, set `MARKETPLACE_GROQ_CHAT_MODEL`. If Groq is unconfigured, the app can use `OPENAI_API_KEY` instead. For general answers only, you can also set `MARKETPLACE_MODEL_URL` to a reachable OpenAI-compatible endpoint and `MARKETPLACE_LOCAL_MODEL` to its model name. A model running only in local Docker is unavailable to Vercel.
 
 ## Earlier irrigation project
 

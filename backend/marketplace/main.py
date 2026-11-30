@@ -15,7 +15,7 @@ import httpx
 from .catalog import EXTRA_CATEGORIES, EXTRA_PROVIDERS
 
 logger = logging.getLogger(__name__)
-OPENAI_ERROR_CODES = {
+PROVIDER_ERROR_CODES = {
     "billing_hard_limit_reached", "insufficient_quota", "invalid_api_key",
     "model_not_found", "rate_limit_exceeded", "unsupported_country_region_territory",
 }
@@ -226,7 +226,7 @@ def search(filters: Search):
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "cloudVoice": bool(os.getenv("OPENAI_API_KEY", "").strip()),
+    return {"status": "ok", "cloudVoice": bool(cloud_provider()),
             "generalAI": bool(model_settings()), "demo": demo_enabled()}
 
 
@@ -418,17 +418,32 @@ def parse_query(text):
     return changes
 
 
-def model_settings():
+def cloud_provider():
+    key = os.getenv("GROQ_API_KEY", "").strip()
+    if key:
+        return "Groq", "https://api.groq.com/openai/v1", key
     key = os.getenv("OPENAI_API_KEY", "").strip()
     if key:
-        return "https://api.openai.com/v1/chat/completions", os.getenv("MARKETPLACE_CHAT_MODEL", "gpt-4.1-mini"), key
-    url = os.getenv("MARKETPLACE_MODEL_URL", "").strip()
-    if url:
-        return url, os.getenv("MARKETPLACE_LOCAL_MODEL", "qwen2.5:1.5b"), ""
+        return "OpenAI", "https://api.openai.com/v1", key
     return None
 
 
-def log_openai_status(operation, response):
+def model_settings():
+    cloud = cloud_provider()
+    if cloud:
+        provider, base_url, key = cloud
+        if provider == "Groq":
+            model = os.getenv("MARKETPLACE_GROQ_CHAT_MODEL", "openai/gpt-oss-120b")
+        else:
+            model = os.getenv("MARKETPLACE_CHAT_MODEL", "gpt-4.1-mini")
+        return provider, f"{base_url}/chat/completions", model, key
+    url = os.getenv("MARKETPLACE_MODEL_URL", "").strip()
+    if url:
+        return "Local", url, os.getenv("MARKETPLACE_LOCAL_MODEL", "qwen2.5:1.5b"), ""
+    return None
+
+
+def log_provider_status(provider, operation, response):
     code = None
     try:
         payload = response.json()
@@ -436,17 +451,21 @@ def log_openai_status(operation, response):
             code = payload["error"].get("code")
     except ValueError:
         pass
-    safe_code = code if isinstance(code, str) and code in OPENAI_ERROR_CODES else "unknown"
-    logger.warning("OpenAI %s returned HTTP %s (%s)", operation, response.status_code, safe_code)
+    safe_code = code if isinstance(code, str) and code in PROVIDER_ERROR_CODES else "unknown"
+    logger.warning("%s %s returned HTTP %s (%s)", provider, operation, response.status_code, safe_code)
 
 
 async def model_answer(messages, as_json=False):
     settings = model_settings()
     if settings is None:
         return None
-    url, model, key = settings
+    provider, url, model, key = settings
     headers = {"Authorization": f"Bearer {key}"} if key else {}
-    body = {"model": model, "messages": messages, "max_tokens": 120 if not as_json else 160}
+    body = {"model": model, "messages": messages}
+    if provider == "Groq" and model in ("openai/gpt-oss-120b", "openai/gpt-oss-20b"):
+        body.update(reasoning_effort="low", max_completion_tokens=750)
+    else:
+        body["max_tokens"] = 160 if as_json else 120
     if as_json:
         body["response_format"] = {"type": "json_object"}
     try:
@@ -458,7 +477,7 @@ async def model_answer(messages, as_json=False):
                 return content.strip()[:1100]
     except httpx.HTTPStatusError as error:
         if key:
-            log_openai_status("conversation", error.response)
+            log_provider_status(provider, "conversation", error.response)
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
         pass
     return None
@@ -605,9 +624,11 @@ async def converse(payload: Conversation):
 
 @app.post("/api/transcribe")
 async def transcribe(request: Request):
-    key = os.getenv("OPENAI_API_KEY", "").strip()
-    if not key:
+    cloud = cloud_provider()
+    if cloud is None:
         raise HTTPException(503, "Cloud transcription is not configured.")
+    provider, base_url, key = cloud
+    model = "whisper-large-v3-turbo" if provider == "Groq" else "gpt-4o-mini-transcribe"
     media_type = request.headers.get("content-type", "").split(";")[0]
     extensions = {"audio/webm": "webm", "audio/mp4": "mp4", "audio/ogg": "ogg", "audio/wav": "wav"}
     if media_type not in extensions:
@@ -621,14 +642,14 @@ async def transcribe(request: Request):
         raise HTTPException(422, "No usable audio was recorded.")
     try:
         async with httpx.AsyncClient(timeout=20) as client:
-            response = await client.post("https://api.openai.com/v1/audio/transcriptions",
+            response = await client.post(f"{base_url}/audio/transcriptions",
                 headers={"Authorization": f"Bearer {key}"},
                 files={"file": (f"voice.{extensions[media_type]}", bytes(audio), media_type)},
-                data={"model": "gpt-4o-mini-transcribe"})
+                data={"model": model, "response_format": "json"})
             response.raise_for_status()
             text = str(response.json().get("text", "")).strip()
     except httpx.HTTPStatusError as error:
-        log_openai_status("transcription", error.response)
+        log_provider_status(provider, "transcription", error.response)
         raise HTTPException(502, "Transcription is temporarily unavailable. You can type your request.") from None
     except (httpx.HTTPError, ValueError):
         raise HTTPException(502, "Transcription is temporarily unavailable. You can type your request.") from None
