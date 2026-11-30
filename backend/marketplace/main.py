@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager, closing
 from datetime import datetime, timezone
 from math import asin, cos, radians, sin, sqrt
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -12,6 +13,12 @@ from pydantic import BaseModel, Field
 import httpx
 
 from .catalog import EXTRA_CATEGORIES, EXTRA_PROVIDERS
+
+logger = logging.getLogger(__name__)
+OPENAI_ERROR_CODES = {
+    "billing_hard_limit_reached", "insufficient_quota", "invalid_api_key",
+    "model_not_found", "rate_limit_exceeded", "unsupported_country_region_territory",
+}
 
 CATEGORIES = {
     "tailor": ("Tailoring", "tailor", "stitch", "alteration", "darzi", "दर्जी", "शिंपी", "सिलाई", "शिवण"),
@@ -219,7 +226,7 @@ def search(filters: Search):
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "cloudVoice": bool(os.getenv("OPENAI_API_KEY")),
+    return {"status": "ok", "cloudVoice": bool(os.getenv("OPENAI_API_KEY", "").strip()),
             "generalAI": bool(model_settings()), "demo": demo_enabled()}
 
 
@@ -412,13 +419,25 @@ def parse_query(text):
 
 
 def model_settings():
-    key = os.getenv("OPENAI_API_KEY")
+    key = os.getenv("OPENAI_API_KEY", "").strip()
     if key:
         return "https://api.openai.com/v1/chat/completions", os.getenv("MARKETPLACE_CHAT_MODEL", "gpt-4.1-mini"), key
     url = os.getenv("MARKETPLACE_MODEL_URL", "").strip()
     if url:
         return url, os.getenv("MARKETPLACE_LOCAL_MODEL", "qwen2.5:1.5b"), ""
     return None
+
+
+def log_openai_status(operation, response):
+    code = None
+    try:
+        payload = response.json()
+        if isinstance(payload, dict) and isinstance(payload.get("error"), dict):
+            code = payload["error"].get("code")
+    except ValueError:
+        pass
+    safe_code = code if isinstance(code, str) and code in OPENAI_ERROR_CODES else "unknown"
+    logger.warning("OpenAI %s returned HTTP %s (%s)", operation, response.status_code, safe_code)
 
 
 async def model_answer(messages, as_json=False):
@@ -437,6 +456,9 @@ async def model_answer(messages, as_json=False):
             content = response.json()["choices"][0]["message"]["content"]
             if isinstance(content, str) and content.strip():
                 return content.strip()[:1100]
+    except httpx.HTTPStatusError as error:
+        if key:
+            log_openai_status("conversation", error.response)
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
         pass
     return None
@@ -583,7 +605,7 @@ async def converse(payload: Conversation):
 
 @app.post("/api/transcribe")
 async def transcribe(request: Request):
-    key = os.getenv("OPENAI_API_KEY")
+    key = os.getenv("OPENAI_API_KEY", "").strip()
     if not key:
         raise HTTPException(503, "Cloud transcription is not configured.")
     media_type = request.headers.get("content-type", "").split(";")[0]
@@ -605,6 +627,9 @@ async def transcribe(request: Request):
                 data={"model": "gpt-4o-mini-transcribe"})
             response.raise_for_status()
             text = str(response.json().get("text", "")).strip()
+    except httpx.HTTPStatusError as error:
+        log_openai_status("transcription", error.response)
+        raise HTTPException(502, "Transcription is temporarily unavailable. You can type your request.") from None
     except (httpx.HTTPError, ValueError):
         raise HTTPException(502, "Transcription is temporarily unavailable. You can type your request.") from None
     return {"text": text[:500]}
