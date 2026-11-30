@@ -640,12 +640,15 @@ async def transcribe(request: Request):
             raise HTTPException(413, "Record a shorter message.")
     if len(audio) < 100:
         raise HTTPException(422, "No usable audio was recorded.")
+    form = {"model": model, "response_format": "json"}
+    if provider == "Groq":
+        form["prompt"] = "Pune local services and neighborhoods: " + ", ".join(AREAS) + "."
     try:
         async with httpx.AsyncClient(timeout=20) as client:
             response = await client.post(f"{base_url}/audio/transcriptions",
                 headers={"Authorization": f"Bearer {key}"},
                 files={"file": (f"voice.{extensions[media_type]}", bytes(audio), media_type)},
-                data={"model": model, "response_format": "json"})
+                data=form)
             response.raise_for_status()
             text = str(response.json().get("text", "")).strip()
     except httpx.HTTPStatusError as error:

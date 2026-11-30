@@ -145,6 +145,7 @@ def test_groq_handles_chat_and_audio_when_both_cloud_keys_are_configured(client,
         assert request.url.path.endswith("/audio/transcriptions")
         assert b"whisper-large-v3-turbo" in request.content
         assert b"voice.wav" in request.content
+        assert b"Kothrud" in request.content
         return httpx.Response(200, json={"text": "Find a tailor."})
 
     async_client = httpx.AsyncClient
